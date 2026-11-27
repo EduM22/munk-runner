@@ -29,7 +29,9 @@ Get image from `docker pull ghcr.io/edum22/munk-runner:<VERSION>`
   * `env:MUNK_LOG_TOKEN` -> Set the auth token for viewing logs | Defaults = `env:MUNK_AUTH_HEADER_VALUE`
   * `env:MUNK_USE_SESSION` -> Set to `true` to use `MunkSession` for persistent function execution | Defaults = `false`
   * `env:MUNK_SESSION_WORKERS` -> Set the number of worker threads per `MunkSession` | Defaults = `4`
+  * `env:MUNK_SESSION_QUEUE_CAPACITY` -> Override the maximum queued requests per `MunkSession` | Defaults = `session_workers * 32`
   * `env:MUNK_MAX_BODY_SIZE` -> Set maximum request body size (e.g. `10MB`, `2048`, `500KB`) | Defaults = `10MB`
+  * `env:MUNK_TRUST_PROXY` -> Set to `true` to trust `X-Forwarded-For` headers from a reverse proxy (for GeoIP and rate limiting) | Defaults = `false`
   * `env:MUNK_TELEMETRY` -> Set it to `false` to not send telemetry | Defaults = `true`
 
 ## Info
@@ -80,8 +82,8 @@ Munk.serve((req: Request) => Response | Promise<Response>)
 ```
 
 ### Custom request headers
-These are inserted into the request to the function.   
-The Ip is taken from header: X-Forwarded-For (If you are not using a proxy like `caddy` this header can be spoofed by client)
+These are inserted into the request to the function.  
+When `env:MUNK_TRUST_PROXY` is set to `true`, the IP is taken from the `X-Forwarded-For` header (only enable this behind a trusted reverse proxy like `caddy` or `nginx`, otherwise the header can be spoofed by clients).
 ```
 x-munk-geo-as-domain: 'google.com'
 x-munk-geo-as-name: 'Google LLC'
@@ -102,7 +104,7 @@ GET - `/health`
 ```json
 {
     "status": "ok",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "uptime_secs": 120
 }
 ```
@@ -163,7 +165,7 @@ Body
 {
     "name": "my-func", // (optional)
     "code": "Munk.serve(async (req) => new Response(`Hello from munk ${Munk.env.get('test')}`))",
-    "envs": [
+    "envs": [ // (optional)
         { "test": "this works, soo cool" }
     ],
     "limits": { // (optional)
@@ -180,7 +182,7 @@ Body
 
 #### Returns
 
-header `munk-function-id` with the id of the created function.
+status code `201` with header `munk-function-id` containing the id of the created function.
 
 ### Call function
 
@@ -246,7 +248,7 @@ Headers - [
 
 Query parameters:
 * `id` (required): function ID
-* `limit` (optional): max number of logs to fetch (default: 100, max: 1000)
+* `limit` (optional): max number of logs to fetch (default: 100, max: 1000). Note that stored logs are pruned every 5 minutes to keep the 250 most recent entries per function.
 
 > [!NOTE]  
 > Log endpoints are rate-limited to 30 requests per minute per IP (returns `429 Too Many Requests` when exceeded).
@@ -274,10 +276,9 @@ You should probably use a reverse proxy like `nginx` or `caddy` and setup someth
 ->  
 `http://localhost:3000`  
   * with header `'munk-function-id': '{functionId}'`
+  * run munk with `MUNK_TRUST_PROXY=true` (or `--trust-proxy`) if you want it to trust `X-Forwarded-For` from the reverse proxy for GeoIP headers and per-IP rate limiting
 
 ## Data from other providers:
 
 * IP address data is powered by [IPinfo](https://ipinfo.io/lite)
 * JS runtime from [deno_core](https://github.com/denoland/deno_core)
-
-
